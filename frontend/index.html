@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Quote AI - 低压电气智能报价系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-[#FBFBFB] text-black font-sans min-h-screen flex flex-col justify-between">
+
+    <header class="border-b border-gray-200 bg-white py-4 px-8 flex justify-between items-center">
+        <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 bg-black flex items-center justify-center text-white font-bold rounded">Q</div>
+            <span class="font-semibold text-lg tracking-tight">智能报价系统</span>
+        </div>
+        <div class="flex items-center space-x-6 text-sm text-gray-500">
+            <span class="hover:text-black cursor-pointer">使用文档</span>
+            <span class="hover:text-black cursor-pointer">知识库配置</span>
+            <a href="https://github.com/zmlcode-arch/project" target="_blank" class="text-black hover:opacity-75">
+                <i data-lucide="github" class="w-5 h-5"></i>
+            </a>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-5xl w-full mx-auto px-6 py-12 flex flex-col justify-center">
+        
+        <div class="text-center mb-10">
+            <h1 class="text-3xl font-bold tracking-tight mb-3">低压电气智能报价系统</h1>
+            <p class="text-gray-500 max-w-xl mx-auto text-sm leading-relaxed">
+                上传您的 PDF 图纸、DWG 源码、Excel 清单或 Word 技术说明。系统将自动进行多模态静默解析，推演逐柜 BOM 并评估潜在合规与交期风险。
+            </p>
+        </div>
+
+        <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-8 mb-8">
+            
+            <div id="upload-zone" class="block">
+                <div class="flex justify-center space-x-4 mb-6">
+                    <button onclick="triggerFileInput()" class="px-6 py-2.5 bg-black text-white text-sm font-medium rounded hover:bg-neutral-800 transition flex items-center space-x-2">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>UPLOAD FILES</span>
+                    </button>
+                    <button onclick="clearFiles()" class="px-6 py-2.5 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded hover:bg-gray-50 transition">
+                        CLEAR
+                    </button>
+                    <input type="file" id="file-input" class="hidden" multiple onchange="handleFileSelect(event)">
+                </div>
+
+                <div id="drop-area" class="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-black transition cursor-pointer"
+                     ondragover="event.preventDefault()" ondrop="handleDrop(event)" onclick="triggerFileInput()">
+                    <div class="flex flex-col items-center justify-center space-y-3">
+                        <i data-lucide="files" class="w-10 h-10 text-gray-400"></i>
+                        <p class="text-sm text-gray-400" id="upload-prompt">Drop Your Files Here</p>
+                        <p class="text-xs text-gray-300">支持 PDF / DWG / EXCEL / WORD 格式</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="workspace-zone" class="hidden space-y-8">
+                <div class="flex justify-between items-center border-b border-gray-100 pb-4">
+                    <div class="flex items-center space-x-2">
+                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-black animate-pulse"></span>
+                        <span class="text-sm font-medium" id="status-text">文件上传中...</span>
+                    </div>
+                    <span class="text-xs text-gray-400" id="status-time">请稍候</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="space-y-4">
+                        <h3 class="text-sm font-bold border-b pb-2 tracking-wide text-gray-700">解析详情</h3>
+                        <div class="bg-gray-50 rounded p-4 text-xs space-y-2 font-mono" id="server-response">
+                            <span class="text-gray-400">等待服务器响应...</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <h3 class="text-sm font-bold border-b pb-2 tracking-wide text-gray-700">自动生成 BOM 预览</h3>
+                        <div class="space-y-2">
+                            <div class="border border-black p-3 rounded flex justify-between items-center">
+                                <div>
+                                    <span class="text-xs bg-black text-white px-1.5 py-0.5 rounded mr-2">拦截</span>
+                                    <span class="text-xs font-semibold">主元件数量不符</span>
+                                </div>
+                                <button class="text-xs underline hover:text-gray-600">复核</button>
+                            </div>
+                            <div class="border border-gray-200 p-3 rounded flex justify-between items-center text-xs">
+                                <div>
+                                    <span class="text-gray-400 mr-2">[规则推演]</span>
+                                    <span>电缆夹具 (250A 适配)</span>
+                                </div>
+                                <span class="text-gray-500">数量: 1套</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-gray-100">
+                    <button onclick="resetToUpload()" class="px-5 py-2 bg-white border border-gray-300 text-xs font-medium rounded hover:bg-gray-50">
+                        重新上传
+                    </button>
+                    <button class="px-5 py-2 bg-black text-white text-xs font-medium rounded hover:bg-neutral-800 flex items-center space-x-1.5">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>导出 Excel 报价单</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="border-t border-gray-200 bg-white py-6 text-center text-xs text-gray-400">
+        <p>© 2026 基于多模态知识推理的低压电气智能报价系统</p>
+    </footer>
+
+    <script>
+        lucide.createIcons();
+
+        function triggerFileInput() { document.getElementById('file-input').click(); }
+
+        function handleFileSelect(event) {
+            if (event.target.files.length > 0) processWorkflow(event.target.files);
+        }
+
+        function handleDrop(event) {
+            event.preventDefault();
+            if (event.dataTransfer.files.length > 0) processWorkflow(event.dataTransfer.files);
+        }
+
+        function clearFiles() {
+            document.getElementById('file-input').value = '';
+            document.getElementById('upload-prompt').innerText = "Drop Your Files Here";
+        }
+
+        function resetToUpload() {
+            clearFiles();
+            document.getElementById('workspace-zone').classList.add('hidden');
+            document.getElementById('upload-zone').classList.remove('hidden');
+        }
+
+        // 核心工作流流转函数
+        async function processWorkflow(files) {
+            document.getElementById('upload-zone').classList.add('hidden');
+            document.getElementById('workspace-zone').classList.remove('hidden');
+            
+            try {
+                // ==========================================
+                // 第一步：上传图纸资料
+                // ==========================================
+                document.getElementById('status-text').innerText = "资料上传中...";
+                const formData = new FormData();
+                for (let i = 0; i < files.length; i++) formData.append('files', files[i]);
+
+                const uploadRes = await fetch('http://127.0.0.1:8000/api/v1/upload', {
+                    method: 'POST', body: formData
+                });
+                if (!uploadRes.ok) throw new Error("上传失败");
+
+                // ==========================================
+                // 第二步：触发 LangGraph Agent 智能推演
+                // ==========================================
+                document.getElementById('status-text').innerText = "LangGraph Agent 规则推演与知识检索中...";
+                document.getElementById('status-time').innerText = "正在分析依赖图...";
+
+                // 模拟多模态 OCR 已经提取出的特征 (未来由真实的 parser 服务提供)
+                const mockFeatures = {
+                    "cabinet_id": "MCC-01",
+                    "features": {
+                        "柜型": "交流列头柜",
+                        "额定电流": "250A",
+                        "进出线方式": "电缆下进线"
+                    }
+                };
+
+                const agentRes = await fetch('http://127.0.0.1:8000/api/v1/generate_bom', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(mockFeatures)
+                });
+                
+                const agentData = await agentRes.json();
+                
+                if (agentRes.ok) {
+                    renderAgentState(agentData.agent_state);
+                }
+
+            } catch (error) {
+                console.error(error);
+                alert("流程中断，请检查后端服务是否正常运行。");
+                resetToUpload();
+            }
+        }
+
+        // 渲染 LangGraph 返回的状态到页面
+        function renderAgentState(state) {
+            document.getElementById('status-text').innerText = state.requires_human ? "⚠️ 发现风险拦截，等待人工复核" : "✅ 智能报价解析完成";
+            document.getElementById('status-time').innerText = "耗时: 1.5s";
+
+            // 渲染左侧解析详情
+            const leftPanel = document.getElementById('server-response');
+            leftPanel.innerHTML = `
+                <div><span class="text-gray-400">柜号:</span> ${state.cabinet_id}</div>
+                <div><span class="text-gray-400">额定电流:</span> ${state.extracted_features['额定电流']}</div>
+                <div><span class="text-gray-400">进出线方式:</span> ${state.extracted_features['进出线方式']}</div>
+                <div class="mt-4 pt-4 border-t border-gray-200">
+                    <span class="text-gray-400 block mb-1">RAG 检索上下文:</span>
+                    <span class="text-blue-600">${state.retrieved_context.join('<br>')}</span>
+                </div>
+            `;
+
+            // 渲染右侧 BOM 清单
+            const rightPanel = document.querySelector('#workspace-zone .grid .space-y-4:nth-child(2) .space-y-2');
+            rightPanel.innerHTML = ''; // 清空占位符
+
+            state.current_bom.forEach(item => {
+                const itemDiv = document.createElement('div');
+                if (item['高危标签']) {
+                    itemDiv.className = "border border-black p-3 rounded flex justify-between items-center bg-gray-50";
+                    itemDiv.innerHTML = `
+                        <div>
+                            <span class="text-xs bg-black text-white px-1.5 py-0.5 rounded mr-2">拦截</span>
+                            <span class="text-xs font-semibold">${item['物料名称']}</span>
+                            <span class="text-xs text-gray-400 ml-2">${item['来源']}</span>
+                        </div>
+                        <button class="text-xs font-bold underline hover:text-gray-600">强制复核</button>
+                    `;
+                } else {
+                    itemDiv.className = "border border-gray-200 p-3 rounded flex justify-between items-center text-xs";
+                    itemDiv.innerHTML = `
+                        <div>
+                            <span class="text-gray-400 mr-2">${item['来源']}</span>
+                            <span>${item['物料名称']}</span>
+                        </div>
+                        <span class="text-gray-500">数量: ${item['数量']}</span>
+                    `;
+                }
+                rightPanel.appendChild(itemDiv);
+            });
+        }
+    </script>
+</body>
+</html>
