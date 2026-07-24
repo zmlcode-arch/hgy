@@ -71,3 +71,135 @@ smart-quotation-system/
 └── README.md
 ```
 
+---
+
+# 📦 环境依赖与安装清单
+
+## 一、Python 后端依赖 (requirements.txt)
+
+### Web 框架与服务
+
+| 包名 | 版本 | 用途 |
+|------|------|------|
+| `fastapi` | latest | 异步 Web 框架 |
+| `uvicorn` | latest | ASGI 服务器 |
+| `python-multipart` | latest | 文件上传解析 |
+
+### AI 核心与 RAG 检索
+
+| 包名 | 版本 | 用途 |
+|------|------|------|
+| `langchain` | latest | LLM 编排框架 |
+| `langchain-openai` | latest | DeepSeek API 适配（兼容 OpenAI SDK） |
+| `langchain-community` | latest | FAISS 向量库集成 |
+| `langchain-huggingface` | latest | HuggingFace Embedding 模型加载 |
+| `faiss-cpu` | latest | 本地向量检索数据库 |
+| `sentence-transformers` | latest | 句子嵌入（m3e-base 依赖） |
+
+### 文档与图纸解析
+
+| 包名 | 版本 | 用途 |
+|------|------|------|
+| `ezdxf` | latest | DXF 图纸结构化解析 |
+| `openpyxl` | latest | Excel 表格读写 |
+| `PyMuPDF` | latest | PDF 文本层提取 |
+| `python-docx` | latest | Word 文档解析 |
+| `pdf2image` | latest | PDF → 图片转换（OCR 前置） |
+
+### OCR 引擎（版本已锁定）
+
+| 包名 | 版本 | 用途 |
+|------|------|------|
+| `paddlepaddle` | **2.6.2** | 百度飞桨深度学习框架 |
+| `paddleocr` | **2.8.1** | OCR 文字检测与识别 |
+
+### ⚠️ 代码中引用但 requirements.txt 未声明的包（需补充）
+
+| 包名 | 导入方式 | 用途 |
+|------|----------|------|
+| `opencv-python` | `import cv2` | 图纸柜体边框检测与物理切割 |
+| `numpy` | `import numpy` | 数值计算（paddle/cv2 隐式依赖） |
+| `torch` | `import torch` | PyTorch（sentence-transformers 隐式依赖） |
+
+> 安装命令：
+> ```bash
+> pip install -r requirements.txt
+> pip install opencv-python numpy torch
+> ```
+
+---
+
+## 二、🤖 AI 模型（首次运行自动下载）
+
+以下模型在代码首次运行时自动从网络下载，**无需手动操作**。首次启动需保持网络通畅，预计下载总量约 **700MB ~ 1GB**。
+
+| 模型 | 来源 | 大小估算 | 下载时机 | 用途 |
+|------|------|----------|----------|------|
+| `moka-ai/m3e-base` | HuggingFace | ~400MB | `QuoteAgent.__init__()` | 中文文本向量化（Embedding） |
+| PaddleOCR 检测模型 | PaddleOCR 自动拉取 | ~100MB | `PaddleOCR()` 初始化 | 文字区域检测 |
+| PaddleOCR 识别模型 | PaddleOCR 自动拉取 | ~100MB | `PaddleOCR()` 初始化 | 中文文字识别 |
+| PaddleOCR 方向分类模型 | PaddleOCR 自动拉取 | ~10MB | `PaddleOCR()` 初始化 | 文字方向判断 |
+
+### 云端模型（API 调用，无需本地下载）
+
+| 模型 | 提供商 | 调用方式 | 用途 |
+|------|--------|----------|------|
+| `deepseek-v4-flash` | DeepSeek API | `langchain-openai` (OpenAI 兼容协议) | BOM 推演、一致性检验、变更分析 |
+
+> **必需环境变量**：
+> ```
+> DEEPSEEK_API_KEY=<你的 DeepSeek API Key>
+> DEEPSEEK_BASE_URL=https://api.deepseek.com    # 可选，默认值
+> DEEPSEEK_MODEL=deepseek-v4-flash              # 可选，默认值
+> ```
+
+---
+
+## 三、🌐 前端 CDN 资源 (index.html)
+
+前端采用纯 HTML + CDN 架构，**无需 npm install**，资源由浏览器运行时加载。
+
+| 资源 | 版本 | URL | 用途 |
+|------|------|-----|------|
+| Tailwind CSS | latest (CDN) | `cdn.tailwindcss.com` | 原子化 CSS 框架 |
+| Lucide Icons | latest (CDN) | `unpkg.com/lucide@latest` | 轻量图标库 |
+| Cropper.js | 1.5.12 | `cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.12/` | PDF 截取区域框选 |
+
+---
+
+## 四、🖥️ 外部系统工具（需手动安装）
+
+这些工具是本地可执行文件，**不在 Python 包管理范围内**，必须单独下载安装。
+
+| 工具 | 代码中硬编码路径 | 下载地址 | 用途 |
+|------|-------------------|----------|------|
+| **ODA File Converter** | `D:\ODA\ODAFileConverter.exe` | [Open Design Alliance](https://www.opendesign.com/guestfiles/oda_file_converter) | DWG → DXF 格式转换 |
+| **Poppler** | `D:\poppler\poppler-26.02.0\Library\bin` | [poppler-windows](https://github.com/oschwartz10612/poppler-windows/releases/) | PDF 渲染为图片（pdf2image 后端） |
+
+> **安装步骤**：
+> 1. 下载 ODA File Converter，安装到 `D:\ODA\`，确保 `ODAFileConverter.exe` 可执行
+> 2. 下载 Poppler 压缩包，解压到 `D:\poppler\`，确保 `Library\bin` 目录存在
+> 3. 若安装路径不同，需修改代码中对应路径常量
+
+---
+
+## 五、🗄️ 基础设施（规划中）
+
+| 服务 | 当前状态 | 用途 |
+|------|----------|------|
+| PostgreSQL | 未配置（docker-compose.yml 预留） | 关系型数据库 |
+| Redis | 未配置（docker-compose.yml 预留） | 缓存服务 |
+
+---
+
+## 六、🚀 快速启动检查清单
+
+- [ ] Python 3.10+ 已安装
+- [ ] `pip install -r requirements.txt` 执行成功
+- [ ] `pip install opencv-python numpy torch` 补充缺失依赖
+- [ ] ODA File Converter 已安装至 `D:\ODA\`
+- [ ] Poppler 已解压至 `D:\poppler\`
+- [ ] 系统环境变量 `DEEPSEEK_API_KEY` 已配置
+- [ ] 后端启动：`cd backend && python main.py`
+- [ ] 首次运行等待模型自动下载完成（约 5~15 分钟，视网络速度）
+- [ ] 前端启动：在前端代码所在目录下运行python -m http.server 5500，然后浏览器打开http://127.0.0.1:5500

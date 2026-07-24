@@ -1,12 +1,35 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Quote AI - 低压电气智能报价系统</title>
+    <style>
+        /* 自定义滚动条样式，使其更纤细美观 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #9ca3af;
+        }
+    </style>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.12/cropper.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.12/cropper.min.js"></script>
 </head>
+
 <body class="bg-[#FBFBFB] text-black font-sans min-h-screen flex flex-col justify-between">
 
     <header class="border-b border-gray-200 bg-white py-4 px-8 flex justify-between items-center">
@@ -15,227 +38,697 @@
             <span class="font-semibold text-lg tracking-tight">智能报价系统</span>
         </div>
         <div class="flex items-center space-x-6 text-sm text-gray-500">
-            <span class="hover:text-black cursor-pointer">使用文档</span>
-            <span class="hover:text-black cursor-pointer">知识库配置</span>
-            <a href="https://github.com/zmlcode-arch/project" target="_blank" class="text-black hover:opacity-75">
-                <i data-lucide="github" class="w-5 h-5"></i>
-            </a>
+            <span class="hover:text-black cursor-pointer" onclick="switchMode('generate')">智能报价</span>
+            <span class="hover:text-black cursor-pointer" onclick="switchMode('config')">知识库配置</span>
+            <span class="hover:text-black cursor-pointer" onclick="switchMode('consistency')">一致性检验</span>
+            <span class="hover:text-black cursor-pointer" onclick="switchMode('change_impact')">变更影响</span>
+            <span class="hover:text-black cursor-pointer" onclick="switchMode('interactive_crop')">交互式图纸提取</span>
         </div>
     </header>
 
     <main class="flex-grow max-w-5xl w-full mx-auto px-6 py-12 flex flex-col justify-center">
-        
+        <!-- 动态标题区域 -->
         <div class="text-center mb-10">
-            <h1 class="text-3xl font-bold tracking-tight mb-3">低压电气智能报价系统</h1>
-            <p class="text-gray-500 max-w-xl mx-auto text-sm leading-relaxed">
-                上传您的 PDF 图纸、DWG 源码、Excel 清单或 Word 技术说明。系统将自动进行多模态静默解析，推演逐柜 BOM 并评估潜在合规与交期风险。
-            </p>
+            <h1 id="page-title" class="text-3xl font-bold tracking-tight mb-3">低压电气智能报价系统</h1>
+            <p id="page-desc" class="text-gray-500 max-w-xl mx-auto text-sm">上传图纸或清单，Agent 将自动为您推演 BOM。</p>
         </div>
 
         <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-8 mb-8">
-            
             <div id="upload-zone" class="block">
+                <div id="knowledge-type-selector" class="hidden mb-6 flex justify-center space-x-6 text-sm">
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="radio" name="k_type" value="price_dict" checked class="accent-black w-4 h-4">
+                        <span>三列器件价格库 (Excel)</span>
+                    </label>
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="radio" name="k_type" value="history_bom" class="accent-black w-4 h-4">
+                        <span>历史报价结果 (Excel)</span>
+                    </label>
+                </div>
                 <div class="flex justify-center space-x-4 mb-6">
-                    <button onclick="triggerFileInput()" class="px-6 py-2.5 bg-black text-white text-sm font-medium rounded hover:bg-neutral-800 transition flex items-center space-x-2">
-                        <i data-lucide="upload" class="w-4 h-4"></i>
-                        <span>UPLOAD FILES</span>
-                    </button>
-                    <button onclick="clearFiles()" class="px-6 py-2.5 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded hover:bg-gray-50 transition">
-                        CLEAR
-                    </button>
+                    <button onclick="triggerFileInput()"
+                        class="px-6 py-2.5 bg-black text-white text-sm font-medium rounded hover:bg-neutral-800 transition">UPLOAD
+                        FILES</button>
+                    <!-- 点击 CLEAR 按钮时触发新的 clearFiles 函数 -->
+                    <button onclick="clearFiles(event)"
+                        class="px-6 py-2.5 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded hover:bg-gray-50 transition">CLEAR</button>
                     <input type="file" id="file-input" class="hidden" multiple onchange="handleFileSelect(event)">
                 </div>
-
-                <div id="drop-area" class="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-black transition cursor-pointer"
-                     ondragover="event.preventDefault()" ondrop="handleDrop(event)" onclick="triggerFileInput()">
-                    <div class="flex flex-col items-center justify-center space-y-3">
-                        <i data-lucide="files" class="w-10 h-10 text-gray-400"></i>
-                        <p class="text-sm text-gray-400" id="upload-prompt">Drop Your Files Here</p>
-                        <p class="text-xs text-gray-300">支持 PDF / DWG / EXCEL / WORD 格式</p>
-                    </div>
+                <div id="drop-area"
+                    class="border-2 border-dashed border-gray-300 rounded-lg p-12 text-center hover:border-black cursor-pointer"
+                    ondragover="event.preventDefault()" ondrop="handleDrop(event)" onclick="triggerFileInput()">
+                    <p class="text-sm text-gray-400" id="upload-prompt">Drop Your Files Here</p>
                 </div>
             </div>
 
+            <!-- 处理中工作区 -->
             <div id="workspace-zone" class="hidden space-y-8">
-                <div class="flex justify-between items-center border-b border-gray-100 pb-4">
-                    <div class="flex items-center space-x-2">
-                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-black animate-pulse"></span>
-                        <span class="text-sm font-medium" id="status-text">文件上传中...</span>
+                <div class="flex justify-between items-center border-b pb-4">
+                    <span class="text-sm font-medium" id="status-text">Agent 正在执行任务...</span>
+                </div>
+
+                <div id="summary-dashboard-container"
+                    class="hidden mt-4 mb-6 p-5 bg-blue-50 border border-blue-200 rounded-md shadow-sm">
+                    <h3 class="text-sm font-bold text-blue-900 mb-3 flex items-center border-b border-blue-200 pb-2">
+                        <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        解析综合评估报告
+                    </h3>
+                    <div class="text-xs text-blue-800 leading-relaxed space-y-3">
+                        <!-- 第一段：数据质量简报 -->
+                        <p id="quality-report-text" class="hidden"><strong>【数据质量简报】：</strong>暂无数据</p>
+                        <!-- 第二段：风险等级评估 -->
+                        <p id="risk-assessment-text" class="hidden"><strong>【风险等级评估】：</strong>暂无数据</p>
                     </div>
-                    <span class="text-xs text-gray-400" id="status-time">请稍候</span>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div class="space-y-4">
-                        <h3 class="text-sm font-bold border-b pb-2 tracking-wide text-gray-700">解析详情</h3>
-                        <div class="bg-gray-50 rounded p-4 text-xs space-y-2 font-mono" id="server-response">
-                            <span class="text-gray-400">等待服务器响应...</span>
-                        </div>
+                        <h3 class="text-sm font-bold border-b pb-2">解析详情</h3>
+                        <!-- 添加了高度限制、滚动条和右侧内边距 -->
+                        <div class="bg-gray-50 rounded p-4 text-xs font-mono max-h-[500px] overflow-y-auto custom-scrollbar"
+                            id="server-response"></div>
                     </div>
-
                     <div class="space-y-4">
-                        <h3 class="text-sm font-bold border-b pb-2 tracking-wide text-gray-700">自动生成 BOM 预览</h3>
-                        <div class="space-y-2">
-                            <div class="border border-black p-3 rounded flex justify-between items-center">
-                                <div>
-                                    <span class="text-xs bg-black text-white px-1.5 py-0.5 rounded mr-2">拦截</span>
-                                    <span class="text-xs font-semibold">主元件数量不符</span>
-                                </div>
-                                <button class="text-xs underline hover:text-gray-600">复核</button>
-                            </div>
-                            <div class="border border-gray-200 p-3 rounded flex justify-between items-center text-xs">
-                                <div>
-                                    <span class="text-gray-400 mr-2">[规则推演]</span>
-                                    <span>电缆夹具 (250A 适配)</span>
-                                </div>
-                                <span class="text-gray-500">数量: 1套</span>
-                            </div>
+                        <h3 class="text-sm font-bold border-b pb-2">结果预览</h3>
+                        <!-- 添加了高度限制、滚动条和右侧内边距防遮挡 -->
+                        <div id="result-list" class="space-y-2 max-h-[500px] overflow-y-auto custom-scrollbar pr-2">
                         </div>
                     </div>
                 </div>
 
-                <div class="flex justify-end space-x-3 pt-4 border-t border-gray-100">
-                    <button onclick="resetToUpload()" class="px-5 py-2 bg-white border border-gray-300 text-xs font-medium rounded hover:bg-gray-50">
-                        重新上传
-                    </button>
-                    <button class="px-5 py-2 bg-black text-white text-xs font-medium rounded hover:bg-neutral-800 flex items-center space-x-1.5">
-                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                        <span>导出 Excel 报价单</span>
-                    </button>
+                <!-- 新增：图片裁剪工作区（默认隐藏） -->
+                <div id="crop-zone" class="hidden mt-6 mb-6">
+                    <h3 class="text-sm font-bold border-b pb-2 mb-4">请框选需要解析的柜体区域</h3>
+                    <div
+                        class="w-full max-h-[600px] bg-gray-100 overflow-hidden border border-gray-300 rounded relative flex justify-center">
+                        <!-- 裁剪主图片容器 -->
+                        <img id="image-to-crop" class="max-w-full block" src="" alt="PDF Preview">
+                    </div>
+                    <div class="mt-4 flex space-x-4 justify-end">
+                        <button onclick="submitCropArea()"
+                            class="px-6 py-2.5 bg-black text-white text-sm font-medium rounded hover:bg-neutral-800 transition">
+                            确认截取并推演BOM
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 使用 flex 和 space-x-4 将两个按钮并排显示 -->
+                <div class="mt-4 flex space-x-4">
+                    <button onclick="resetToUpload()"
+                        class="px-5 py-2 border border-gray-300 text-xs rounded hover:bg-gray-50 transition">继续上传</button>
+                    <button onclick="exportResultToJson()"
+                        class="px-5 py-2 border border-gray-300 text-xs rounded hover:bg-gray-50 transition">一键导出JSON</button>
+                    <button id="btn-export-report" onclick="exportReportToFile()"
+                        class="hidden px-5 py-2 border border-gray-300 text-xs rounded hover:bg-gray-50 transition">一键生成报告文件</button>
+                    <button id="btn-edit-bom" onclick="toggleEditBOM()"
+                        class="px-4 py-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs rounded hover:bg-blue-100 transition hidden">修改输出
+                        BOM</button>
+                    <button id="btn-push-rag" onclick="pushToRAG()"
+                        class="px-4 py-2 bg-green-50 border border-green-200 text-green-700 text-xs rounded hover:bg-green-100 transition hidden">保存至
+                        RAG 知识库</button>
                 </div>
             </div>
-
         </div>
     </main>
 
-    <footer class="border-t border-gray-200 bg-white py-6 text-center text-xs text-gray-400">
-        <p>© 2026 基于多模态知识推理的低压电气智能报价系统</p>
-    </footer>
-
     <script>
-        lucide.createIcons();
+        // 1. 把变量声明移到最前面，防止后面的报错导致它未初始化
+        let currentMode = 'generate';
+        let latestResultData = null; // 【新增】用于临时存储解析结果以供导出
+        let cropper = null;
+        let retryCount = 0;
+
+        // 2. 给外部依赖加上安全检测
+        try {
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            } else {
+                console.warn("网络波动导致图标未加载，但不影响核心功能运行");
+            }
+        } catch (e) {
+            console.error(e);
+        }
+
+        // 切换模式逻辑
+        function switchMode(mode) {
+            currentMode = mode;
+            const title = document.getElementById('page-title');
+            const desc = document.getElementById('page-desc');
+            const kSelector = document.getElementById('knowledge-type-selector');
+            const exportReportBtn = document.getElementById('btn-export-report');
+
+            if (mode === 'config') {
+                title.innerText = "知识库配置";
+                desc.innerText = "上传图纸提取规则或价格字典，系统将自动解析并更新 RAG 知识库。";
+                kSelector.classList.remove('hidden');
+                if (exportReportBtn) exportReportBtn.classList.add('hidden');
+            } else if (mode === 'consistency') {
+                title.innerText = "多源文件一致性检验";
+                desc.innerText = "支持同时上传图纸(DWG/PDF)、主元器件清单(Excel)及配置说明(Word)，系统将在解析完毕后自动生成差异报告。";
+                kSelector.classList.add('hidden');
+                if (exportReportBtn) exportReportBtn.classList.remove('hidden');
+            }
+            else if (mode === 'change_impact') {
+                title.innerText = "工程材料变更影响分析";
+                desc.innerText = "同时上传不同版本(新旧)的图纸或清单，系统将自动对比并生成变更影响评估清单。";
+                kSelector.classList.add('hidden');
+                if (exportReportBtn) {
+                    exportReportBtn.innerText = "一键生成变更清单";
+                    exportReportBtn.classList.remove('hidden');
+                }
+            } else {
+                title.innerText = "低压电气智能报价系统";
+                desc.innerText = "上传图纸或清单，Agent 将自动为您推演 BOM。";
+                kSelector.classList.add('hidden');
+                if (exportReportBtn) exportReportBtn.classList.add('hidden');
+            }
+
+            if (mode === 'interactive_crop') {
+                document.getElementById('page-title').innerText = "交互式图纸提取";
+                document.getElementById('page-desc').innerText = "上传PDF，在浏览器内直接框选柜体区域交由Agent解析。";
+            }
+            // 重置状态
+            resetToUpload();
+        }
 
         function triggerFileInput() { document.getElementById('file-input').click(); }
 
-        function handleFileSelect(event) {
-            if (event.target.files.length > 0) processWorkflow(event.target.files);
-        }
+        // 修改后的 CLEAR 逻辑：不仅清空前端，还向后端发送清理请求
+        async function clearFiles(event) {
+            const btn = event.currentTarget;
+            const originalText = btn.innerText;
 
-        function handleDrop(event) {
-            event.preventDefault();
-            if (event.dataTransfer.files.length > 0) processWorkflow(event.dataTransfer.files);
-        }
-
-        function clearFiles() {
+            // 1. 清空前端 input 值
             document.getElementById('file-input').value = '';
-            document.getElementById('upload-prompt').innerText = "Drop Your Files Here";
-        }
 
-        function resetToUpload() {
-            clearFiles();
-            document.getElementById('workspace-zone').classList.add('hidden');
-            document.getElementById('upload-zone').classList.remove('hidden');
-        }
+            // 2. 交互反馈：显示清理中
+            btn.innerText = "CLEARING...";
+            btn.disabled = true;
 
-        // 核心工作流流转函数
-        async function processWorkflow(files) {
-            document.getElementById('upload-zone').classList.add('hidden');
-            document.getElementById('workspace-zone').classList.remove('hidden');
-            
             try {
-                // ==========================================
-                // 第一步：上传图纸资料
-                // ==========================================
-                document.getElementById('status-text').innerText = "资料上传中...";
-                const formData = new FormData();
-                for (let i = 0; i < files.length; i++) formData.append('files', files[i]);
-
-                const uploadRes = await fetch('http://127.0.0.1:8000/api/v1/upload', {
-                    method: 'POST', body: formData
+                // 3. 调用后端清理接口 (需要后端配合增加此 API)
+                const response = await fetch('http://127.0.0.1:8000/api/v1/clear_cache', {
+                    method: 'POST' // 或者 DELETE，取决于你的后端设计
                 });
-                if (!uploadRes.ok) throw new Error("上传失败");
 
-                // ==========================================
-                // 第二步：触发 LangGraph Agent 智能推演
-                // ==========================================
-                document.getElementById('status-text').innerText = "LangGraph Agent 规则推演与知识检索中...";
-                document.getElementById('status-time').innerText = "正在分析依赖图...";
-
-                // 模拟多模态 OCR 已经提取出的特征 (未来由真实的 parser 服务提供)
-                const mockFeatures = {
-                    "cabinet_id": "MCC-01",
-                    "features": {
-                        "柜型": "交流列头柜",
-                        "额定电流": "250A",
-                        "进出线方式": "电缆下进线"
-                    }
-                };
-
-                const agentRes = await fetch('http://127.0.0.1:8000/api/v1/generate_bom', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(mockFeatures)
-                });
-                
-                const agentData = await agentRes.json();
-                
-                if (agentRes.ok) {
-                    renderAgentState(agentData.agent_state);
+                if (response.ok) {
+                    alert("缓存文件已成功清理！");
+                } else {
+                    console.error("后端清理失败");
+                    alert("清理请求发送失败，请检查后端状态。");
                 }
-
             } catch (error) {
-                console.error(error);
-                alert("流程中断，请检查后端服务是否正常运行。");
-                resetToUpload();
+                console.error("请求报错:", error);
+                alert("网络错误：无法连接到后端清理接口。");
+            } finally {
+                // 恢复按钮状态
+                btn.innerText = originalText;
+                btn.disabled = false;
             }
         }
 
-        // 渲染 LangGraph 返回的状态到页面
-        function renderAgentState(state) {
-            document.getElementById('status-text').innerText = state.requires_human ? "⚠️ 发现风险拦截，等待人工复核" : "✅ 智能报价解析完成";
-            document.getElementById('status-time').innerText = "耗时: 1.5s";
+        function resetToUpload() {
+            document.getElementById('workspace-zone').classList.add('hidden');
+            document.getElementById('upload-zone').classList.remove('hidden');
+            document.getElementById('crop-zone').classList.add('hidden');
+            if (cropper) {
+                cropper.destroy();
+                cropper = null;
+            }
+            // 注意：这里移除了之前可能有的自动清空逻辑，把控制权完全交给 CLEAR 按钮
+            latestResultData = null; // 【新增】清空暂存数据，避免串用
+            retryCount = 0;
+        }
 
-            // 渲染左侧解析详情
-            const leftPanel = document.getElementById('server-response');
-            leftPanel.innerHTML = `
-                <div><span class="text-gray-400">柜号:</span> ${state.cabinet_id}</div>
-                <div><span class="text-gray-400">额定电流:</span> ${state.extracted_features['额定电流']}</div>
-                <div><span class="text-gray-400">进出线方式:</span> ${state.extracted_features['进出线方式']}</div>
-                <div class="mt-4 pt-4 border-t border-gray-200">
-                    <span class="text-gray-400 block mb-1">RAG 检索上下文:</span>
-                    <span class="text-blue-600">${state.retrieved_context.join('<br>')}</span>
-                </div>
-            `;
+        // 1. 原本处理正常业务（报价、配置等）的工作流函数
+        async function standardProcessWorkflow(files) {
+            if (files.length === 0) return;
 
-            // 渲染右侧 BOM 清单
-            const rightPanel = document.querySelector('#workspace-zone .grid .space-y-4:nth-child(2) .space-y-2');
-            rightPanel.innerHTML = ''; // 清空占位符
+            document.getElementById('upload-zone').classList.add('hidden');
+            document.getElementById('workspace-zone').classList.remove('hidden');
+            document.getElementById('status-text').innerText = "Agent 正在执行任务...";
 
-            state.current_bom.forEach(item => {
-                const itemDiv = document.createElement('div');
-                if (item['高危标签']) {
-                    itemDiv.className = "border border-black p-3 rounded flex justify-between items-center bg-gray-50";
-                    itemDiv.innerHTML = `
-                        <div>
-                            <span class="text-xs bg-black text-white px-1.5 py-0.5 rounded mr-2">拦截</span>
-                            <span class="text-xs font-semibold">${item['物料名称']}</span>
-                            <span class="text-xs text-gray-400 ml-2">${item['来源']}</span>
-                        </div>
-                        <button class="text-xs font-bold underline hover:text-gray-600">强制复核</button>
-                    `;
+            const formData = new FormData();
+            for (let i = 0; i < files.length; i++) {
+                formData.append('files', files[i]);
+            }
+            // 获取知识库配置模式下的类型
+            const kType = document.querySelector('input[name="k_type"]:checked').value;
+            // 1. 映射前端的 currentMode 到后端期望的 task_type 枚举值
+            let backendTaskType = '';
+            if (currentMode === 'generate') {
+                backendTaskType = 'generate_bom';
+            } else if (currentMode === 'config') {
+                backendTaskType = 'update_knowledge';
+            } else if (currentMode === 'consistency') {
+                backendTaskType = 'consistency_check';
+            } else if (currentMode === 'change_impact') {
+                backendTaskType = 'change_impact';
+            }
+
+            // 2. 使用后端接口严格定义的字段名进行传递
+            formData.append('task_type', backendTaskType);
+            formData.append('knowledge_type', kType);
+
+            try {
+                // 【注意】这里换成你后端实际处理正常业务的接口地址
+                const response = await fetch('http://127.0.0.1:8000/api/v1/agent_task', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+                if (result.status === "success") {
+                    renderResults(result.data[0].agent_response.data);
                 } else {
-                    itemDiv.className = "border border-gray-200 p-3 rounded flex justify-between items-center text-xs";
-                    itemDiv.innerHTML = `
-                        <div>
-                            <span class="text-gray-400 mr-2">${item['来源']}</span>
-                            <span>${item['物料名称']}</span>
-                        </div>
-                        <span class="text-gray-500">数量: ${item['数量']}</span>
-                    `;
+                    throw new Error(result.message || "解析失败");
                 }
-                rightPanel.appendChild(itemDiv);
-            });
+            } catch (error) {
+                console.error("标准工作流失败:", error);
+                document.getElementById('status-text').innerText = "❌ 任务执行失败，请检查网络或控制台";
+            }
+        }
+
+        // 2. 主入口函数：根据模式分流
+        async function processWorkflow(files) {
+            if (files.length === 0) return;
+
+            if (currentMode === 'interactive_crop') {
+                const file = files[0];
+                if (file.type !== 'application/pdf') {
+                    alert('交互式提取模式目前仅支持上传单一 PDF 文件');
+                    return;
+                }
+
+                document.getElementById('upload-zone').classList.add('hidden');
+                document.getElementById('workspace-zone').classList.remove('hidden');
+                document.getElementById('status-text').innerText = "正在转码 PDF 为高保真预览图...";
+
+                const formData = new FormData();
+                formData.append('file', file);
+
+                try {
+                    const response = await fetch('http://127.0.0.1:8000/api/v1/prepare_pdf_preview', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const resData = await response.json();
+
+                    if (resData.status === 'success' && resData.image_urls.length > 0) {
+                        document.getElementById('status-text').innerText = "✅ PDF 转换完毕，请框选区域";
+                        initCropper(resData.image_urls[0]);
+                    }
+                } catch (error) {
+                    console.error("截取模式工作流失败:", error);
+                    document.getElementById('status-text').innerText = "❌ 转码失败";
+                }
+                return;
+            }
+
+            // 如果不是截取模式，走标准的处理流
+            standardProcessWorkflow(files);
+        }
+
+        // 初始化 Cropper.js 实例
+        function initCropper(imageUrl) {
+            const cropZone = document.getElementById('crop-zone');
+            const imageElement = document.getElementById('image-to-crop');
+
+            cropZone.classList.remove('hidden');
+            // 设置后端返回的静态图片路径
+            imageElement.src = 'http://127.0.0.1:8000' + imageUrl;
+
+            if (cropper) cropper.destroy();
+
+            // 图片加载完成后初始化裁剪框
+            imageElement.onload = () => {
+                cropper = new Cropper(imageElement, {
+                    viewMode: 1,
+                    dragMode: 'crop',
+                    autoCropArea: 0.5,
+                    restore: false,
+                    guides: true,
+                    center: true,
+                    highlight: false,
+                    cropBoxMovable: true,
+                    cropBoxResizable: true,
+                    toggleDragModeOnDblclick: false,
+                });
+            };
+        }
+
+        // 提交截取区域交由 Agent 处理
+        function submitCropArea() {
+            if (!cropper) return;
+
+            document.getElementById('status-text').innerText = "Agent 正在针对截取区域执行 OCR 与 DeepSeek 推演...";
+            document.getElementById('crop-zone').classList.add('hidden');
+
+            // 导出画布为文件流
+            cropper.getCroppedCanvas({
+                width: 1500, // 输出高清晰度用于 OCR
+                imageSmoothingEnabled: true,
+                imageSmoothingQuality: 'high',
+            }).toBlob(async (blob) => {
+                const formData = new FormData();
+                // 模拟一个上传的文件
+                formData.append('file', blob, 'cropped_area.png');
+
+                try {
+                    const response = await fetch('http://127.0.0.1:8000/api/v1/agent_task_crop', {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    const result = await response.json();
+                    if (result.status === "success") {
+                        // 复用原有的渲染函数渲染局部截图的 BOM[cite: 20]
+                        renderResults(result.data[0].agent_response.data);
+                    } else {
+                        throw new Error(result.message || "解析失败");
+                    }
+                } catch (error) {
+                    document.getElementById('status-text').innerText = "❌ 截取推演失败";
+                    alert(error.message);
+                }
+            }, 'image/png');
+        }
+
+        function renderResults(data) {
+            latestResultData = data;
+            document.getElementById('status-text').innerText = "✅ 执行成功";
+            // 在左侧解析详情中展示完整的 JSON 数据
+            document.getElementById('server-response').innerText = JSON.stringify(data, null, 2);
+
+            const resultList = document.getElementById('result-list');
+            resultList.innerHTML = ''; // 清空之前的结果
+
+            // 处理生成 BOM 的结果展示
+            if (data.generated_bom) {
+
+                // --- 【核心修改】：将质量简报与风险评估整合为两段文字渲染 ---
+                const summaryContainer = document.getElementById('summary-dashboard-container');
+                const qReportText = document.getElementById('quality-report-text');
+                const riskText = document.getElementById('risk-assessment-text');
+                document.getElementById('btn-edit-bom').classList.remove('hidden');
+                document.getElementById('btn-push-rag').classList.remove('hidden');
+
+                // 兼容性保护：确保页面上已有最新的 HTML 容器
+                if (summaryContainer && qReportText && riskText) {
+                    if (data.generated_bom.quality_report || (data.generated_bom.risk_assessment && currentMode === 'generate')) {
+                        summaryContainer.classList.remove('hidden');
+
+                        // 第一段文字：数据质量简报
+                        if (data.generated_bom.quality_report) {
+                            qReportText.innerHTML = `<strong>【数据质量简报】：</strong>${data.generated_bom.quality_report}`;
+                            qReportText.classList.remove('hidden');
+                        } else {
+                            qReportText.classList.add('hidden');
+                        }
+
+                        // 第二段文字：风险等级评估 (将对象转为连贯文本)
+                        if (data.generated_bom.risk_assessment && currentMode === 'generate') {
+                            const risks = data.generated_bom.risk_assessment;
+
+                            const mapLevel = (level) => level === 'high' ? '高' : level === 'medium' ? '中' : '低';
+                            const longLead = risks.long_lead || { level: 'low', desc: '未发现明显异常' };
+                            const brandConflict = risks.brand_conflict || { level: 'low', desc: '未发现明显异常' };
+                            const qtyAnomaly = risks.qty_anomaly || { level: 'low', desc: '未发现明显异常' };
+
+                            // 拼装为一段完整的文字描述
+                            let riskStr = `长交期物料风险判定为${mapLevel(longLead.level)}风险（${longLead.desc}）；`;
+                            riskStr += `品牌约束冲突判定为${mapLevel(brandConflict.level)}风险（${brandConflict.desc}）；`;
+                            riskStr += `数量异常判定为${mapLevel(qtyAnomaly.level)}风险（${qtyAnomaly.desc}）。`;
+
+                            riskText.innerHTML = `<strong>【风险等级评估】：</strong>${riskStr}`;
+                            riskText.classList.remove('hidden');
+                        } else {
+                            riskText.classList.add('hidden');
+                        }
+                    } else {
+                        summaryContainer.classList.add('hidden');
+                    }
+                }
+
+                // --- 【保留原有功能】：兼容分柜字典数据结构的 BOM 清单渲染 ---
+                const bomData = data.generated_bom.bom_data || data.generated_bom;
+
+                // 1. 检查数据是否为新的字典格式（分柜结构）
+                if (typeof bomData === 'object' && !Array.isArray(bomData)) {
+                    for (const [cabinetName, items] of Object.entries(bomData)) {
+                        let cabinetHtml = `
+                            <div class="mb-6">
+                                <h4 class="font-bold text-sm bg-gray-100 px-3 py-2 rounded mb-3 border-l-4 border-black">
+                                    ${cabinetName}
+                                </h4>
+                                <div class="space-y-2 pl-1">`;
+
+                        if (Array.isArray(items)) {
+                            items.forEach(item => {
+                                cabinetHtml += `
+                                    <div class="p-3 border border-gray-200 rounded text-xs bg-white flex justify-between items-center shadow-sm hover:border-gray-400 transition">
+                                        <div class="flex flex-col space-y-1">
+                                            <span class="font-bold text-gray-800">${item.名称 || '未知元件'}</span>
+                                            <span class="text-gray-500 font-mono">${item.型号 || '-'}</span>
+                                        </div>
+                                        <div class="text-right flex flex-col space-y-1">
+                                            <span class="font-medium">x ${item.数量 || 0}</span>
+                                            <span class="text-gray-400">¥${item.总价 || item.单价 || 0}</span>
+                                        </div>
+                                    </div>`;
+                            });
+                        } else {
+                            cabinetHtml += `<div class="text-xs text-red-500 p-2">无法解析该柜体数据</div>`;
+                        }
+
+                        cabinetHtml += `</div></div>`;
+                        resultList.innerHTML += cabinetHtml;
+                    }
+                }
+                // 2. 兼容逻辑：处理纯数组格式
+                else if (Array.isArray(bomData)) {
+                    bomData.forEach(item => {
+                        resultList.innerHTML += `
+                            <div class="p-2 border rounded text-xs flex justify-between">
+                                <span>${item.名称 || '元件'}</span>
+                                <span>数量: ${item.数量 || 0}</span>
+                            </div>`;
+                    });
+                }
+            }
+            // --- 【保留原有功能】：处理知识库录入的结果展示 ---
+            else if (data.inserted_items !== undefined) {
+                resultList.innerHTML += `
+                    <div class="p-4 border border-green-200 rounded text-sm text-green-700 font-bold bg-green-50 flex items-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        成功录入 ${data.inserted_items} 个元器件至 RAG 知识库
+                    </div>`;
+            }
+            // --- 【保留原有功能】：一致性检验与变更影响的结果展示 ---
+            else if (data.report !== undefined && (currentMode === 'consistency' || currentMode === 'change_impact')) {
+                const report = data.report;
+                const isChangeImpact = currentMode === 'change_impact';
+                const titleText = isChangeImpact ? '变更影响评估清单' : '一致性差异报告';
+
+                let html = `<div class="bg-white p-6 rounded-lg border border-gray-200 shadow-sm mb-4">
+                    <h3 class="text-lg font-bold border-b pb-2 mb-4">${titleText}</h3>
+                    <div class="mb-4 text-sm"><strong class="text-gray-800">总体评价：</strong> ${report.summary || '无'}</div>
+                    <div class="mb-4 text-sm"><strong class="text-gray-800">最终结论：</strong> ${report.conclusion || '无'}</div>
+                    <h4 class="font-bold text-sm mb-3 mt-6">${isChangeImpact ? '变更明细项：' : '差异明细项：'}</h4>
+                    <div class="space-y-3">`;
+
+                const listItems = isChangeImpact ? report.changes : report.discrepancies;
+
+                if (listItems && listItems.length > 0) {
+                    listItems.forEach(d => {
+                        if (isChangeImpact) {
+                            html += `<div class="p-4 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-800 shadow-sm">
+                                <span class="font-bold inline-block mb-1">[${d.type}] ${d.item}</span>
+                                <div class="mt-2 text-gray-700"><strong>详情:</strong> ${d.description}</div>
+                                <div class="mt-2 text-orange-700 bg-orange-50 p-2 rounded border border-orange-100">
+                                    <strong>影响评估:</strong> ${d.impact}
+                                </div>
+                            </div>`;
+                        } else {
+                            html += `<div class="p-4 bg-red-50 border border-red-200 rounded-md text-sm text-red-800 shadow-sm">
+                                <span class="font-bold inline-block mb-1">[${d.type}]</span> ${d.description}
+                                <div class="mt-2 text-green-700 bg-green-50 p-2 rounded border border-green-100">
+                                    <strong>修复建议:</strong> ${d.suggestion}
+                                </div>
+                            </div>`;
+                        }
+                    });
+                } else {
+                    html += `<div class="p-4 bg-green-50 border border-green-200 rounded-md text-sm text-green-800 font-medium">未发现明显${isChangeImpact ? '变更' : '差异'}。</div>`;
+                }
+
+                html += `</div></div>`;
+                resultList.innerHTML = html;
+            }
+        }
+
+        let isEditingMode = false;
+        function toggleEditBOM() {
+            isEditingMode = !isEditingMode;
+            const btn = document.getElementById('btn-edit-bom');
+            const list = document.getElementById('result-list');
+
+            if (isEditingMode) {
+                btn.innerText = "完成修改并保存";
+                btn.classList.replace('bg-blue-50', 'bg-red-50');
+                btn.classList.replace('text-blue-700', 'text-red-700');
+                // 将渲染出来的列表变为可编辑态 (需要您在 renderResults 渲染标签时加上 contenteditable="true")
+                list.style.border = "2px dashed #3b82f6";
+
+                const editableSpans = list.querySelectorAll('span');
+                editableSpans.forEach(span => {
+                    span.contentEditable = "true";
+                    // 增加淡蓝色背景和内边距，给用户视觉反馈，提示这里可以点击输入
+                    span.classList.add('bg-blue-100', 'outline-none', 'px-1', 'rounded', 'cursor-text');
+                });
+            } else {
+                btn.innerText = "修改输出 BOM";
+                btn.classList.replace('bg-red-50', 'bg-blue-50');
+                btn.classList.replace('text-red-700', 'text-blue-700');
+                list.style.border = "none";
+
+                const editableSpans = list.querySelectorAll('span');
+                editableSpans.forEach(span => {
+                    span.contentEditable = "false";
+                    span.classList.remove('bg-blue-100', 'outline-none', 'px-1', 'rounded', 'cursor-text');
+                });
+                // 提示：此处在实际工程中，需要遍历 DOM 重新提取修改后的数据写回 latestResultData 中
+            }
+        }
+
+        // 【新增】：推送至 RAG 逻辑
+        async function pushToRAG() {
+            if (!latestResultData || !latestResultData.generated_bom) {
+                alert("暂无 BOM 数据可保存");
+                return;
+            }
+
+            const btn = document.getElementById('btn-push-rag');
+            const originalText = btn.innerText;
+            btn.innerText = "正在推入知识库...";
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('http://127.0.0.1:8000/api/v1/push_to_rag', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(latestResultData.generated_bom)
+                });
+                const res = await response.json();
+                if (res.status === 'success') {
+                    alert(`成功！${res.message}`);
+                } else {
+                    alert("入库失败：" + res.detail);
+                }
+            } catch (e) {
+                alert("请求异常: " + e.message);
+            } finally {
+                btn.innerText = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        function handleFileSelect(e) { processWorkflow(e.target.files); }
+        function handleDrop(e) {
+            e.preventDefault();
+            // 恢复边框颜色
+            e.currentTarget.classList.remove('border-black');
+            processWorkflow(e.dataTransfer.files);
+        }
+
+        // 拖拽视觉反馈
+        const dropArea = document.getElementById('drop-area');
+        dropArea.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            e.currentTarget.classList.add('border-black');
+        });
+        dropArea.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.currentTarget.classList.remove('border-black');
+        });
+
+        function exportResultToJson() {
+            if (!latestResultData) {
+                alert("当前没有可导出的结果数据！");
+                return;
+            }
+
+            // 将 JS 对象转换为格式化的 JSON 字符串
+            const jsonString = JSON.stringify(latestResultData, null, 2);
+
+            // 创建 Blob 对象并生成下载链接
+            const blob = new Blob([jsonString], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+
+            // 动态生成一个基于时间的带语义文件名
+            const date = new Date();
+            const timeStr = date.getFullYear().toString() +
+                (date.getMonth() + 1).toString().padStart(2, '0') +
+                date.getDate().toString().padStart(2, '0') + "_" +
+                date.getHours().toString().padStart(2, '0') +
+                date.getMinutes().toString().padStart(2, '0') +
+                date.getSeconds().toString().padStart(2, '0');
+
+            const fileName = currentMode === 'config' ? `知识库录入结果_${timeStr}.json` : `BOM报价结果_${timeStr}.json`;
+
+            // 创建虚拟 a 标签模拟点击下载
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+
+            // 垃圾回收，释放内存及节点
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportReportToFile() {
+            if (!latestResultData || !latestResultData.report) {
+                alert("暂无报告数据可导出！"); return;
+            }
+            const report = latestResultData.report;
+            const isChangeImpact = currentMode === 'change_impact';
+            const reportTitle = isChangeImpact ? "变更影响分析报告" : "一致性检验报告";
+
+            let content = `================ ${reportTitle} ================\n\n`;
+            content += `【总体评价】: ${report.summary}\n`;
+            content += `【最终结论】: ${report.conclusion}\n\n`;
+            content += isChangeImpact ? `【变更明细】:\n` : `【差异明细】:\n`;
+
+            const listItems = isChangeImpact ? report.changes : report.discrepancies;
+
+            if (listItems && listItems.length > 0) {
+                listItems.forEach((d, i) => {
+                    if (isChangeImpact) {
+                        content += `\n${i + 1}. [${d.type}] ${d.item}\n   描述: ${d.description}\n   影响评估: ${d.impact}\n`;
+                    } else {
+                        content += `\n${i + 1}. [${d.type}]\n   描述: ${d.description}\n   建议: ${d.suggestion}\n`;
+                    }
+                });
+            } else {
+                content += `\n未发现${isChangeImpact ? '变更' : '差异'}。\n`;
+            }
+
+            const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${reportTitle}_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
         }
     </script>
 </body>
+
 </html>
