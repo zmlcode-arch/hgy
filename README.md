@@ -178,8 +178,7 @@ smart-quotation-system/
 
 > **安装步骤**：
 > 1. 下载 ODA File Converter，安装到 `D:\ODA\`，确保 `ODAFileConverter.exe` 可执行
-> 2. 下载 Poppler 压缩包，解压到 `D:\poppler\`，确保 `Library\bin` 目录存在
-> 3. 若安装路径不同，需修改代码中对应路径常量
+> 2. 若安装路径不同，需修改代码中对应路径常量
 
 ---
 
@@ -198,7 +197,6 @@ smart-quotation-system/
 - [ ] `pip install -r requirements.txt` 执行成功
 - [ ] `pip install opencv-python numpy torch` 补充缺失依赖
 - [ ] ODA File Converter 已安装至 `D:\ODA\`
-- [ ] Poppler 已解压至 `D:\poppler\`
 - [ ] 系统环境变量 `DEEPSEEK_API_KEY` 已配置
 - [ ] 后端启动：`cd backend && python main.py`
 - [ ] 首次运行等待模型自动下载完成（约 5~15 分钟，视网络速度）
