@@ -16,6 +16,8 @@ sentence-transformers
 # --- CAD 与结构化数据解析 ---
 ezdxf
 openpyxl
+matplotlib
+Pillow
 
 # --- 办公文档解析 (Word / PDF文本层) ---
 PyMuPDF

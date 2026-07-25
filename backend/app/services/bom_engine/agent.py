@@ -1,3 +1,10 @@
+import tempfile
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from ezdxf.addons.drawing import Frontend, RenderContext
+from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+
 from app.services.extractor.dwg_converter import convert_dwg_to_dxf
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
@@ -31,6 +38,13 @@ os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+PROJECT_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "..")
+)
+POPPLER_BIN = os.path.join(
+    PROJECT_ROOT, "poppler", "poppler-26.02.0", "Library", "bin"
+)
 
 
 class QuoteAgent:
@@ -413,7 +427,7 @@ class QuoteAgent:
         try:
             # 使用现有配置将 PDF 转为高清晰度图片[cite: 18]
             images = convert_from_path(
-                file_path, dpi=300, poppler_path=r'D:\poppler\poppler-26.02.0\Library\bin'
+                file_path, dpi=300, poppler_path=POPPLER_BIN
             )
             image_urls = []
             for i, image in enumerate(images):
@@ -426,6 +440,61 @@ class QuoteAgent:
         except Exception as e:
             logger.error(f"PDF 转换预览图失败: {e}")
             raise e
+
+    def convert_drawing_for_preview(self, file_path: str) -> list:
+        ext = os.path.splitext(file_path)[1].lower()
+        if ext == ".pdf":
+            return self.convert_pdf_for_preview(file_path)
+        if ext == ".dwg":
+            return self.convert_dwg_for_preview(file_path)
+        raise ValueError(f"交互式预览仅支持 PDF/DWG，当前格式: {ext}")
+
+    def convert_dwg_for_preview(self, file_path: str) -> list:
+        work_dir = tempfile.mkdtemp(prefix="dwg_preview_", dir=self.temp_dir)
+        input_dir = os.path.join(work_dir, "oda_input")
+        output_dir = os.path.join(work_dir, "oda_output")
+
+        try:
+            os.makedirs(input_dir, exist_ok=True)
+            os.makedirs(output_dir, exist_ok=True)
+
+            file_name = os.path.basename(file_path)
+            shutil.copy2(file_path, os.path.join(input_dir, file_name))
+
+            success = convert_dwg_to_dxf(input_dir, output_dir)
+            if not success:
+                raise RuntimeError("ODA 转换 DWG 到临时 DXF 失败")
+
+            dxf_path = os.path.join(output_dir, os.path.splitext(file_name)[0] + ".dxf")
+            if not os.path.exists(dxf_path):
+                raise FileNotFoundError("ODA 转换成功但未找到临时 DXF 文件")
+
+            doc = ezdxf.readfile(dxf_path)
+            msp = doc.modelspace()
+
+            plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Arial Unicode MS"]
+            plt.rcParams["axes.unicode_minus"] = False
+
+            fig = plt.figure(figsize=(16, 12), dpi=200)
+            fig.patch.set_facecolor("white")
+            ax = fig.add_axes([0, 0, 1, 1])
+            ax.set_facecolor("white")
+            ax.set_axis_off()
+
+            Frontend(RenderContext(doc), MatplotlibBackend(ax)).draw_layout(msp, finalize=True)
+
+            img_name = f"preview_{uuid.uuid4().hex[:8]}_dwg.png"
+            img_path = os.path.join(self.temp_dir, img_name)
+            fig.savefig(img_path, dpi=200, bbox_inches="tight", pad_inches=0.05, facecolor="white")
+            plt.close(fig)
+
+            return [f"/static/{img_name}"]
+        finally:
+            shutil.rmtree(work_dir, ignore_errors=True)
+
+
+
+    
 
     def _handle_cropped_image_bom(self, file_path: str) -> Dict:
         """处理前端传来的局部截取图片，进行 OCR 和 BOM 推演"""
@@ -654,7 +723,7 @@ class QuoteAgent:
         try:
             # 1. 将 PDF 转为高清晰度图片
             images = convert_from_path(
-                file_path, dpi=300, poppler_path=r'D:\poppler\poppler-26.02.0\Library\bin')
+                file_path, dpi=300, poppler_path=POPPLER_BIN)
             img_path = os.path.join(self.temp_dir, unique_img_name)
             images[0].save(img_path, 'PNG')
 

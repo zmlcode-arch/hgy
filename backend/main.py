@@ -128,10 +128,10 @@ async def prepare_pdf_preview(file: UploadFile = File(...)):
         
     try:
         # 调用 agent 转换为图片
-        image_urls = agent.convert_pdf_for_preview(file_path)
+        image_urls = agent.convert_drawing_for_preview(file_path)
         return {"status": "success", "image_urls": image_urls}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"PDF 转换失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"图纸 转换失败: {str(e)}")
 
 @app.post("/api/v1/agent_task_crop", summary="处理局部截图 BOM 推演")
 async def handle_agent_task_crop(
