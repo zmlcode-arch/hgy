@@ -880,7 +880,7 @@ class QuoteAgent:
 
                     # 4. 长度限制保护：为防止超大 Excel 撑爆 LLM 的 Token 上限，这里限制每个 Sheet 最多提取前 200 行
                     # (表头通常在第一行，200行能覆盖绝大多数低压电气柜的单表清单量)
-                    max_rows = 200
+                    max_rows = 1000
                     if row_count > max_rows:
                         logger.warning(
                             f"Sheet '{sheet_name}' 数据量过大 ({row_count} 行)，已截断至前 {max_rows} 行。")

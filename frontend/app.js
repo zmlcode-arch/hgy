@@ -38,7 +38,7 @@
     $('#drop-area').addEventListener('drop', (event) => processFiles(event.dataTransfer.files));
     $('#submit-crop').addEventListener('click', submitCrop);
     $('#continue-upload').addEventListener('click', resetUpload);
-    $('#export-json').addEventListener('click', exportJson);
+    $('#export-excel').addEventListener('click', exportExcel);
     $('#export-report').addEventListener('click', exportReport);
     $('#edit-bom').addEventListener('click', toggleBomEdit);
     $('#push-rag').addEventListener('click', pushToRag);
@@ -207,7 +207,19 @@
     panel.classList.toggle('hidden', !generated.quality_report && !generated.risk_assessment);
   }
 
-  function formatRisk(risk) { return typeof risk === 'string' ? risk : Object.values(risk).map((item) => item?.desc || item?.description || JSON.stringify(item)).join('；'); }
+  function formatRisk(risk) {
+    if (typeof risk === 'string') return risk;
+    // 建立中英文评级映射字典
+    const levelMap = { 'high': '高', 'medium': '中', 'low': '低' };
+
+    return Object.values(risk).map((item) => {
+      // 提取 level 字段并生成前缀标签，例如 "[高风险] "
+      const levelTag = item?.level ? `[${levelMap[item.level] || item.level}风险] ` : '';
+      const desc = item?.desc || item?.description || JSON.stringify(item);
+
+      return `${levelTag}${desc}`;
+    }).join('；');
+  }
 
   function renderBom(bom, container) {
     if (Array.isArray(bom)) { container.append(...bom.map(makeBomItem)); return; }
@@ -250,15 +262,95 @@
     const bom = state.result?.generated_bom;
     if (!bom) { alert('当前没有可写入知识库的 BOM 数据。'); return; }
     const button = $('#push-rag'); const original = button.textContent; button.disabled = true; button.textContent = '正在写入...';
-    try { const response = await fetch(`${API_BASE}/api/v1/push_to_rag`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(bom) }); const payload = await readJson(response); if (!response.ok || payload.status !== 'success') throw new Error(payload.detail || '写入失败'); alert(payload.message || '已写入知识库。'); } catch (error) { alert(`写入知识库失败：${error.message}`); } finally { button.disabled = false; button.textContent = original; }
+    try { const response = await fetch(`${API_BASE}/api/v1/push_to_rag`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bom) }); const payload = await readJson(response); if (!response.ok || payload.status !== 'success') throw new Error(payload.detail || '写入失败'); alert(payload.message || '已写入知识库。'); } catch (error) { alert(`写入知识库失败：${error.message}`); } finally { button.disabled = false; button.textContent = original; }
   }
 
-  function exportJson() { if (!state.result) { alert('当前没有可导出的结果。'); return; } download(JSON.stringify(state.result, null, 2), `${modes[state.mode].title}_结果.json`, 'application/json'); }
+  // --- 新增：导出 Excel (CSV 格式) 功能 ---
+  function exportExcel() {
+    const data = getEditedBomData();
+    if (data.length <= 1) { // 只有表头，没有数据
+      alert('当前没有可导出的结果。');
+      return;
+    }
+
+    // 使用 \uFEFF 添加 BOM 头，确保 Excel 打开时不会乱码
+    const csvContent = "\uFEFF" + data.map(row => {
+      // 处理内容中的逗号和双引号，确保 CSV 格式正确
+      return row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",");
+    }).join("\n");
+
+    download(csvContent, `${modes[state.mode].title}_结果.csv`, 'text/csv;charset=utf-8');
+  }
+
+  // --- 新增：从页面 DOM 实时提取修改后的数据 ---
+  function getEditedBomData() {
+    const rows = [];
+    // 添加 Excel 表头
+    rows.push(['柜体/归属', '名称', '型号', '数量', '价格']);
+
+    const list = $('#result-list');
+    const cards = list.querySelectorAll('.result-card');
+
+    if (cards.length > 0) {
+      // 存在分类柜体的情况
+      cards.forEach(card => {
+        const cabinetName = card.querySelector('h4')?.textContent || '未命名柜体';
+        const items = card.querySelectorAll('.bom-item');
+        items.forEach(item => {
+          const { name, model, quantity, price } = parseBomItemDOM(item);
+          rows.push([cabinetName, name, model, quantity, price]);
+        });
+      });
+    } else {
+      // 没有分类，直接是列表的情况
+      const items = list.querySelectorAll('.bom-item');
+      items.forEach(item => {
+        const { name, model, quantity, price } = parseBomItemDOM(item);
+        rows.push(['默认归属', name, model, quantity, price]);
+      });
+    }
+    return rows;
+  }
+
+  // --- 新增：解析单个 BOM 条目的 HTML ---
+  function parseBomItemDOM(itemEl) {
+    const spans = itemEl.querySelectorAll('span');
+    let name = '', model = '', quantity = '', price = '';
+
+    // 解析第一个 span：名称与型号
+    if (spans.length >= 1) {
+      const strong = spans[0].querySelector('strong');
+      name = strong ? strong.textContent.trim() : '';
+
+      // 型号通常在 <br> 之后
+      const br = spans[0].querySelector('br');
+      if (br && br.nextSibling) {
+        model = br.nextSibling.textContent.trim();
+      }
+    }
+
+    // 解析第二个 span：数量与价格
+    if (spans.length >= 2) {
+      // 考虑到用户可能编辑了内容，通过 br 分割提取
+      const textContent = spans[1].innerHTML;
+      const parts = textContent.split(/<br\s*\/?>/i);
+
+      // 去除 HTML 标签和 "数量：" 前缀
+      quantity = (parts[0] || '').replace(/<[^>]*>?/gm, '').replace(/数量[：:]/g, '').trim();
+
+      // 如果存在价格，去除 HTML 标签和 "价格：" 前缀
+      if (parts[1]) {
+        price = parts[1].replace(/<[^>]*>?/gm, '').replace(/价格[：:]/g, '').trim();
+      }
+    }
+
+    return { name, model, quantity, price };
+  }
   function exportReport() { const report = state.result?.report; if (!report) { alert('当前没有可导出的报告。'); return; } const lines = [`${modes[state.mode].title}报告`, '', `总体评价：${report.summary || '暂无'}`, `最终结论：${report.conclusion || '暂无'}`]; const rows = state.mode === 'change_impact' ? report.changes : report.discrepancies; (rows || []).forEach((item, index) => lines.push('', `${index + 1}. [${item.type || '分析项'}] ${item.item || ''}`, item.description || '', item.impact ? `影响评估：${item.impact}` : item.suggestion ? `修复建议：${item.suggestion}` : '')); download(lines.join('\n'), `${modes[state.mode].title}_报告.txt`, 'text/plain;charset=utf-8'); }
   function download(content, name, type) { const blob = new Blob([content], { type }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url); }
   function setStatus(message) { $('#status-text').textContent = message; }
   async function readJson(response) { try { return await response.json(); } catch { return {}; } }
-  function escapeHtml(value) { return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' })[character]); }
+  function escapeHtml(value) { return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character]); }
 
   document.addEventListener('DOMContentLoaded', init);
 })();
