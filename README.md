@@ -21,7 +21,7 @@
 
 ```text
 smart-quotation-system/
-├── frontend/                    # 前端：人机协同与结果展示端 (Vue3/React + TS)
+├── frontend/                    # 前端：人机协同与结果展示端 (纯HTML + CDN)
 │   ├── public/                  # 静态资源
 │   ├── src/
 │   │   ├── api/                 # 后端接口请求封装 (axios)
@@ -35,6 +35,8 @@ smart-quotation-system/
 │   │   ├── types/               # TypeScript 类型定义
 │   │   └── utils/               # 前端工具类
 │   ├── index.html               # 入口 HTML（Tailwind + Lucide CDN）
+│   ├── app.js                   # 前端主逻辑（文件上传、页面交互）
+│   ├── styles.css               # 全局样式
 │   ├── package.json
 │   └── vite.config.ts
 │
@@ -48,13 +50,19 @@ smart-quotation-system/
 │   │   └── services/            # 核心业务逻辑层
 │   │       ├── parser/          # 1. 资料解析 (LayoutLMv3, PaddleOCR, OpenCV)
 │   │       ├── extractor/       # 2. 柜体识别与信息抽取
+│   │       │   └── dwg_converter.py  # DWG → DXF 格式转换 (ODA File Converter)
 │   │       ├── bom_engine/      # 3. BOM推演引擎 (LangGraph + LLM Agent)
-│   │           └──tools/         （存放Agent工具，一个工具一个文件，给出对外的接口）
+│   │       │   ├── agent.py     # Agent 决策主逻辑（路由解析/知识库写入）
+│   │       │   └── tools/       # Agent 工具目录（一个工具一个文件，对外接口统一）
 │   │       ├── validator/       # 4. 质量校验与物料归一 (BERT, Diff对比)
 │   │       └── rag/             # 5. RAG检索增强 (FAISS向量化检索)
+│   ├── rag_faiss_index/         # FAISS 向量索引持久化目录
+│   │   ├── index.faiss          # 向量索引文件
+│   │   └── index.pkl            # 文档元数据映射
 │   ├── tests/                   # 单元测试与集成测试
-│   ├── upload/                  # 上传文件存储目录
+│   ├── upload/                  # 上传文件缓冲池（Agent工作结束后清理）
 │   ├── main.py                  # FastAPI 启动入口
+│   ├── test_rag.py              # RAG 检索功能测试脚本
 │   └── requirements.txt
 │
 ├── data_pipeline/               # 离线数据与知识库处理
@@ -65,6 +73,7 @@ smart-quotation-system/
 │   ├── parsed/                  # 解析结果中间产物
 │   └── vector_store/            # 编译好的本地向量数据库 (FAISS Index)
 │
+├── poppler/                     # Poppler PDF 处理工具（Windows 移植版）
 ├── .gitignore
 ├── docker-compose.yml           # 容器化编排 (Postgres, Redis, 后端服务)
 ├── init_project.py              # 项目结构初始化脚本
@@ -174,7 +183,6 @@ smart-quotation-system/
 | 工具 | 代码中硬编码路径 | 下载地址 | 用途 |
 |------|-------------------|----------|------|
 | **ODA File Converter** | `D:\ODA\ODAFileConverter.exe` | [Open Design Alliance](https://www.opendesign.com/guestfiles/oda_file_converter) | DWG → DXF 格式转换 |
-| **Poppler** | `D:\poppler\poppler-26.02.0\Library\bin` | [poppler-windows](https://github.com/oschwartz10612/poppler-windows/releases/) | PDF 渲染为图片（pdf2image 后端） |
 
 > **安装步骤**：
 > 1. 下载 ODA File Converter，安装到 `D:\ODA\`，确保 `ODAFileConverter.exe` 可执行
