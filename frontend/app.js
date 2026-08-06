@@ -27,7 +27,15 @@
     });
     $$('[data-action="go-home"]').forEach((element) => element.addEventListener('click', goHome));
     $$('[data-dialog]').forEach((element) => element.addEventListener('click', () => showDialog(element.dataset.dialog)));
-    $('[data-action="close-dialog"]').addEventListener('click', () => $('#info-dialog').close());
+    $('[data-action="close-dialog"]').addEventListener('click', closeDialog);
+    $('#dialog-content').addEventListener('click', (event) => {
+      if (event.target.closest('[data-action="return-home"]')) {
+        closeDialog();
+        return;
+      }
+      const sectionButton = event.target.closest('[data-doc-section]');
+      if (sectionButton) renderDocument(sectionButton.dataset.docSection);
+    });
     $('#select-files').addEventListener('click', () => $('#file-input').click());
     $('#file-input').addEventListener('change', (event) => processFiles(event.target.files));
     $('#clear-files').addEventListener('click', clearCache);
@@ -85,11 +93,125 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  const documentSections = {
+    '背景信息': `
+      <p class="document-lead">本系统面向低压电气成套设备的图纸驱动智能报价场景，帮助报价工程师把分散的工程资料转化为可核查、可编辑、可追溯的 BOM 与报价依据。</p>
+      <h3>行业场景</h3>
+      <p>低压电气成套设备广泛应用于数据中心、医院、学校、工业厂房、市政设施和商业建筑。一个项目通常包含低压柜、中压柜、变频柜、MCC 柜、配电箱等设备，报价人员需结合图纸、技术规范、配置说明、设备清单和主元器件清单，逐柜形成 BOM 与报价清单。</p>
+      <h3>业务痛点</h3>
+      <div class="document-grid">
+        <p><strong>资料异构</strong><span>DWG、PDF、Excel、Word 与图片混合输入，解析入口分散。</span></p>
+        <p><strong>模板不一</strong><span>不同客户、项目和工程师的清单字段存在差异，难以直接复用。</span></p>
+        <p><strong>信息分散</strong><span>柜号、柜型、额定电流、品牌约束等关键条件散落在多份资料中。</span></p>
+        <p><strong>经验依赖</strong><span>柜型规则、接地方式和辅材配置需要工程经验进行判断与补全。</span></p>
+        <p><strong>变更频繁</strong><span>资料更新后，需要迅速识别受影响的柜体、物料与成本。</span></p>
+        <p><strong>校验复杂</strong><span>缺项、重复项、数量异常与品牌冲突等问题容易遗漏。</span></p>
+      </div>
+      <h3>系统目标</h3>
+      <p>系统以图纸为核心驱动，融合 OCR、NLP、大语言模型和 RAG 技术，对多源工程资料进行解析和归纳，结构化输出 BOM；并提供一致性校验、变更影响分析、知识沉淀和人工确认闭环，让报价流程更加智能、标准且可追溯。</p>
+      <h3>面向角色与典型任务</h3>
+      <ul class="document-list">
+        <li><strong>报价工程师：</strong>上传新项目图纸和清单，快速生成初始 BOM 与报价。</li>
+        <li><strong>项目经理与技术助理：</strong>审核多源资料的一致性，识别关键差异与风险。</li>
+        <li><strong>企业知识管理员：</strong>将价格字典、历史 BOM 和已确认结果持续沉淀为可检索知识。</li>
+      </ul>
+    `,
+    '模型介绍': `
+      <p class="document-lead">系统采用由 QuoteAgent 编排的 RAG + LLM 工作流：先解析文件并提纯信息，再检索企业知识库，最后结合工程约束生成结构化 BOM、质量结论和风险提示。</p>
+      <h3>核心模型与引擎</h3>
+      <div class="model-cards">
+        <section><span class="model-tag">文字识别</span><h4>PaddleOCR</h4><p>从 PDF 或图纸图片中识别中文及工程文本，为分区解析提供文字输入。</p></section>
+        <section><span class="model-tag">向量表征</span><h4>m3e-base</h4><p>将价格字典、历史 BOM 等知识转为语义向量，支持中文物料的相似检索。</p></section>
+        <section><span class="model-tag">向量检索</span><h4>FAISS</h4><p>存储并快速召回相关规格、品牌与价格参考，构成企业知识库的检索底座。</p></section>
+        <section><span class="model-tag">推理生成</span><h4>DeepSeek LLM</h4><p>在 QuoteAgent 调度下完成物料归一、BOM 推演、一致性分析与风险评估。</p></section>
+      </div>
+      <h3>QuoteAgent 推理流程</h3>
+      <ol class="model-flow">
+        <li><strong>文件解析与特征提纯</strong><span>解析 DWG、PDF、Word 和 Excel，提取柜体、元器件及文本特征，并以标准名词典完成去重与规范化。</span></li>
+        <li><strong>技术约束抽取</strong><span>从全部资料中识别品牌要求、防护等级、接地方式等全局工程约束，形成结构化 JSON。</span></li>
+        <li><strong>RAG 知识检索</strong><span>以规范化后的元器件为查询，在 FAISS 知识库中检索相关价格、规格与历史经验。</span></li>
+        <li><strong>增强生成与质量输出</strong><span>将原始特征、技术约束和检索结果交给 DeepSeek LLM，生成 BOM、质量报告和风险评估。</span></li>
+      </ol>
+      <h3>结果与可解释性</h3>
+      <div class="output-strip"><span><b>BOM 数据</b>按柜体输出的物料、型号、品牌、数量与价格</span><span><b>质量报告</b>提示缺项、重复、数量异常与资料差异</span><span><b>风险评估</b>标注长交期、品牌冲突等项目风险</span></div>
+      <p class="document-note">系统遵循“人工确认优先”：生成的 BOM 可在前端编辑，确认后的结果可写入知识库，为后续项目提供可复用的依据。</p>
+    `,
+    '使用指南': `
+      <section class="guide-overview">
+        <p class="document-lead">低压电气智能报价系统面向图纸、清单与技术规范等工程资料，通过解析、检索、推演和人工审核，形成可追溯的 BOM 与报价依据。</p>
+        <div class="guide-system-map" aria-label="系统工作流">
+          <section class="guide-map-stage guide-map-input"><i data-lucide="files"></i><h4>工程资料</h4><span>DWG 图纸、PDF、Word、Excel</span></section>
+          <i class="guide-map-arrow" data-lucide="arrow-right"></i>
+          <section class="guide-map-stage guide-map-ai"><i data-lucide="brain-circuit"></i><h4>智能解析</h4><span>OCR、资料提取、RAG 检索与 LLM 推演</span></section>
+          <i class="guide-map-arrow" data-lucide="arrow-right"></i>
+          <section class="guide-map-stage guide-map-result"><i data-lucide="clipboard-check"></i><h4>工程结果</h4><span>BOM、质量报告、风险评估与人工确认</span></section>
+        </div>
+      </section>
+      <h3>功能概览</h3>
+      <div class="guide-feature-grid">
+        <section><i data-lucide="file-spreadsheet"></i><div><h4>智能报价</h4><p>上传主图纸或清单，生成柜体 BOM、质量简报与风险提示。</p></div></section>
+        <section><i data-lucide="database-zap"></i><div><h4>知识库配置</h4><p>沉淀价格字典、历史 BOM 和确认后的物料经验。</p></div></section>
+        <section><i data-lucide="shield-check"></i><div><h4>一致性检验</h4><p>交叉核对图纸、清单和技术规范中的数量、型号与品牌要求。</p></div></section>
+        <section><i data-lucide="git-compare-arrows"></i><div><h4>变更影响</h4><p>比较新旧资料，识别物料增删改及其成本与工程量影响。</p></div></section>
+        <section><i data-lucide="scan-search"></i><div><h4>交互式图纸提取</h4><p>框选单个柜体或回路区域，对复杂局部进行重点解析。</p></div></section>
+      </div>
+      <h3>标准使用流程</h3>
+      <ol class="guide-steps">
+        <li><strong>选择任务</strong><span>根据目标选择智能报价、知识库配置、一致性检验、变更影响或交互式图纸提取。</span></li>
+        <li><strong>准备并上传资料</strong><span>上传 DWG、PDF、Word 或 Excel。变更分析请使用清晰的新旧版本文件名；一致性检验请同时提供图纸、清单和规范。</span></li>
+        <li><strong>等待系统推演</strong><span>系统依次完成文件解析、元器件归一、知识库检索和智能推演，任务状态会在工作区显示。</span></li>
+        <li><strong>审核结果</strong><span>核对柜号、型号、数量、品牌、单价以及质量报告中的异常项，必要时回到原始资料复核。</span></li>
+        <li><strong>导出或沉淀经验</strong><span>确认结果后导出 JSON 或分析报告；经过审核的 BOM 可写入知识库，供后续项目参考。</span></li>
+      </ol>
+      <h3>按功能操作</h3>
+      <div class="guide-operation-list">
+        <section><h4>智能报价</h4><p>进入“智能报价”，上传一份主图纸或主清单。结果页展示柜体物料、质量简报和风险提示，可导出 JSON 结果。</p></section>
+        <section><h4>知识库配置</h4><p>选择“器件价格字典”或“历史报价结果”，上传经过整理的 Excel 或 DWG 资料。建议统一物料名称、型号、品牌和单位。</p></section>
+        <section><h4>一致性检验</h4><p>同时上传图纸、Excel 清单和技术规范，重点检查数量偏差、型号不符、品牌冲突以及图纸和清单的漏报、多报问题。</p></section>
+        <section><h4>变更影响</h4><p>上传新旧版本资料，文件名建议包含“旧版 / 新版”或“V1 / V2”。系统将输出新增、删除、修改项及影响评估。</p></section>
+        <section><h4>交互式图纸提取</h4><p>上传一份 PDF 或 DWG，等待预览生成后框选柜体或回路。框选区域应尽量包含柜号、文字标注和元器件符号。</p></section>
+      </div>
+      <h3>审核要点</h3>
+      <ul class="guide-check-list">
+        <li>柜体名称、柜号与项目图纸是否对应。</li>
+        <li>主要元器件的型号、极数、电流等级和品牌是否满足规范。</li>
+        <li>数量、单价与总价是否存在明显异常。</li>
+        <li>风险评估中的长交期、品牌冲突和数量异常是否已人工确认。</li>
+      </ul>
+      <p class="document-note">系统用于辅助工程决策。最终报价、品牌替代和关键设备选型应由具备资质的工程人员复核确认。</p>
+    `
+  };
+
+  const dialogContents = {
+    '联系我们': '<div class="contact-list"><p>电话：18000126802</p><p>邮箱：1580074518@qq.com</p></div>'
+  };
+
+  function renderDocument(activeSection) {
+    const navItems = Object.keys(documentSections).map((section) => `<button type="button" class="${section === activeSection ? 'active' : ''}" data-doc-section="${section}">${section}</button>`).join('');
+    $('#dialog-title').textContent = activeSection;
+    $('#dialog-content').innerHTML = `<div class="document-layout"><aside class="document-nav"><button class="document-back" type="button" data-action="return-home" aria-label="返回主页" title="返回主页"><i data-lucide="arrow-left"></i></button><p>系统文档</p>${navItems}</aside><article class="document-body"><p class="eyebrow"><span></span> SYSTEM DOCUMENTATION</p><h2>${activeSection}</h2>${documentSections[activeSection]}</article></div>`;
+    $('#info-dialog').classList.add('document-dialog');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function closeDialog() {
+    const dialog = $('#info-dialog');
+    const isDocument = dialog.classList.contains('document-dialog');
+    dialog.close();
+    if (isDocument) {
+      showHome();
+      history.replaceState({ view: 'home' }, '', location.pathname);
+    }
+  }
+
   function showDialog(title) {
-    $('#dialog-title').textContent = title;
-    $('#dialog-content').innerHTML = title === '联系我们'
-      ? '<div class="contact-list"><p>电话：18000126802</p><p>邮箱：1580074518@qq.com</p></div>'
-      : '';
+    if (documentSections[title]) {
+      renderDocument(title);
+    } else {
+      $('#info-dialog').classList.remove('document-dialog');
+      $('#dialog-title').textContent = title;
+      $('#dialog-content').innerHTML = dialogContents[title] || '';
+    }
     $('#info-dialog').showModal();
   }
 
